@@ -1,0 +1,268 @@
+{
+  "info": {
+    "name": "Raíces Vivas | Demo de artesanos",
+    "description": "Ejecuta las peticiones en orden con PostgreSQL y la API activos. Define username y password en tu entorno local de Postman.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "username",
+      "value": "curador"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Listar sin token",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/artesanos/",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Iniciar sesión como curador",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/token/",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{{loginBody}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.unset('accessToken');",
+              "pm.collectionVariables.unset('artesanoId');",
+              "pm.variables.set('loginBody', JSON.stringify({ username: pm.variables.get('username'), password: pm.variables.get('password') }));",
+              "pm.collectionVariables.set('rutNitDemo', String(Date.now()).slice(-10) + '-7');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  pm.collectionVariables.set('accessToken', pm.response.json().access);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Registrar artesano",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/artesanos/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre_completo\": \"María Torres\",\n  \"rut_nit\": \"{{rutNitDemo}}\",\n  \"departamento\": \"Cundinamarca\",\n  \"municipio\": \"Ubaté\",\n  \"comunidad\": \"Asociación de tejedores\",\n  \"biografia\": \"Enseña técnicas de tejido en el taller comunitario de su municipio.\",\n  \"coordenadas\": \"5.308, -73.815\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "  pm.collectionVariables.set('artesanoId', String(pm.response.json().id));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Rechazar RUT/NIT duplicado",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/artesanos/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre_completo\": \"María Torres\",\n  \"rut_nit\": \"{{rutNitDemo}}\",\n  \"departamento\": \"Cundinamarca\",\n  \"municipio\": \"Ubaté\",\n  \"comunidad\": \"Asociación de tejedores\",\n  \"biografia\": \"Enseña técnicas de tejido en el taller comunitario de su municipio.\",\n  \"coordenadas\": \"5.308, -73.815\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test('El error corresponde al RUT/NIT', () => pm.expect(pm.response.json()).to.have.property('rut_nit'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Editar el municipio",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/artesanos/{{artesanoId}}/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"municipio\": \"Zipaquirá\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test('El municipio se actualizó', () => pm.expect(pm.response.json().municipio).to.eql('Zipaquirá'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Desactivar artesano",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/api/artesanos/{{artesanoId}}/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Consultar el registro desactivado",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/artesanos/{{artesanoId}}/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Verificar que el directorio excluye el registro",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/artesanos/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test('El ID desactivado está fuera del directorio', () => {",
+              "  const id = pm.collectionVariables.get('artesanoId');",
+              "  pm.expect(pm.response.json().some(artesano => String(artesano.id) === id)).to.eql(false);",
+              "});",
+              "pm.collectionVariables.unset('accessToken');"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
