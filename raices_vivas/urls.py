@@ -7,4 +7,9 @@ urlpatterns = [
     path("api/token/", TokenObtainPairView.as_view(), name="token"),
     path("api/token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
     path("api/artesanos/", include("artesanos.urls")),
+    path("api/materias-primas/", include("materias_primas.urls")),
+    path("api/piezas/", include("piezas.urls")),
+    path("api/certificados/", include("certificados.urls")),
+    path("api/ordenes/", include("ordenes.urls")),
+    path("api/aportes/", include("aportes.urls")),
 ]

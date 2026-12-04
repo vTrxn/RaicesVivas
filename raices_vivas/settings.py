@@ -13,6 +13,11 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "artesanos",
+    "materias_primas",
+    "piezas",
+    "certificados",
+    "ordenes",
+    "aportes",
 ]
 MIDDLEWARE = ["django.middleware.security.SecurityMiddleware"]
 TEMPLATES = [
@@ -33,7 +38,7 @@ DATABASES = {
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
         "OPTIONS": {
             "connect_timeout": 5,
-            "options": "-c search_path=raices_vivas, public",
+            "options": "-c search_path=raices_vivas,public",
         },
     }
 }
