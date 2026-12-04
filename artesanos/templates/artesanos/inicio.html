@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Raíces Vivas · Directorio de artesanos</title>
+  <title>Raíces Vivas · Panel de Curaduría</title>
   <link rel="stylesheet" href="{% static 'artesanos/inicio.css' %}">
   <script src="{% static 'artesanos/inicio.js' %}" defer></script>
 </head>
@@ -18,8 +18,8 @@
 
   <main class="shell">
     <div class="intro">
-      <h1>Directorio de artesanos</h1>
-      <p>Consulta y actualiza los perfiles de artesanos activos.</p>
+      <h1 id="page-title">Panel de curaduría</h1>
+      <p id="page-subtitle">Inicia sesión para gestionar artesanos, materias primas, piezas, certificados, órdenes y aportes.</p>
     </div>
 
     <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
@@ -39,52 +39,32 @@
       </form>
     </section>
 
-    <div id="workspace" class="workspace" hidden>
-      <section class="panel" aria-labelledby="form-title">
-        <h2 id="form-title">Registrar artesano</h2>
-        <form id="artisan-form" method="post">
-          <fieldset id="artisan-fields">
-            <label>Nombre completo
-              <input name="nombre_completo" maxlength="160" required>
-            </label>
-            <label>RUT/NIT
-              <input name="rut_nit" maxlength="12" aria-describedby="rut-help" required>
-              <small id="rut-help">Ejemplo ficticio: 900123456-7</small>
-            </label>
-            <div class="field-pair">
-              <label>Departamento
-                <input name="departamento" maxlength="80" required>
-              </label>
-              <label>Municipio
-                <input name="municipio" maxlength="80" required>
-              </label>
-            </div>
-            <label>Comunidad
-              <input name="comunidad" maxlength="120" required>
-            </label>
-            <label>Biografía <span>(opcional)</span>
-              <textarea name="biografia" rows="3" aria-describedby="bio-help"></textarea>
-              <small id="bio-help">Si agregas una biografía, escribe al menos 50 caracteres.</small>
-            </label>
-            <label>Coordenadas <span>(opcional)</span>
-              <input name="coordenadas" placeholder="5.308, -73.815" maxlength="60">
-            </label>
-            <div class="actions">
-              <button id="save" class="button" type="submit">Registrar artesano</button>
-              <button id="cancel-edit" class="button secondary" type="button" hidden>Cancelar edición</button>
-            </div>
-          </fieldset>
-        </form>
-      </section>
+    <div id="workspace-shell" hidden>
+      <nav id="tabs" class="tabs" aria-label="Módulos del sistema"></nav>
 
-      <section class="panel directory" aria-labelledby="directory-title">
-        <div class="directory-header">
-          <h2 id="directory-title">Artesanos activos</h2>
-          <p id="total"></p>
-        </div>
-        <p id="empty">Todavía no hay artesanos activos.</p>
-        <ul id="artisans" class="artisan-list"></ul>
-      </section>
+      <div id="workspace" class="workspace">
+        <section class="panel" aria-labelledby="form-title">
+          <h2 id="form-title">Registrar</h2>
+          <form id="crud-form" method="post">
+            <fieldset id="crud-fields">
+              <div id="dynamic-fields" class="dynamic-fields"></div>
+              <div class="actions">
+                <button id="save" class="button" type="submit">Guardar</button>
+                <button id="cancel-edit" class="button secondary" type="button" hidden>Cancelar edición</button>
+              </div>
+            </fieldset>
+          </form>
+        </section>
+
+        <section class="panel directory" aria-labelledby="directory-title">
+          <div class="directory-header">
+            <h2 id="directory-title">Registros activos</h2>
+            <p id="total"></p>
+          </div>
+          <p id="empty">Todavía no hay registros activos.</p>
+          <ul id="items-list" class="artisan-list"></ul>
+        </section>
+      </div>
     </div>
   </main>
 </body>
