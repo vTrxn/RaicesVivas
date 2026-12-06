@@ -1,0 +1,15 @@
+plugins {
+    id 'com.android.application' version '9.3.3'
+}
+
+android {
+    namespace 'co.raicesvivas.android'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'co.raicesvivas.android'
+        minSdk 28
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+    }
+}
