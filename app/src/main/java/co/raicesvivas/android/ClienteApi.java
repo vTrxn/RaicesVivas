@@ -29,16 +29,25 @@ final class ClienteApi {
         }
     }
 
-    JSONArray listarArtesanos(String token) throws IOException, JSONException {
-        return new JSONArray(enviar("GET", "/api/artesanos/", token, null));
+    JSONArray listar(String ruta, String token) throws IOException, JSONException {
+        String cuerpo = enviar("GET", ruta, token, null);
+        return cuerpo.isEmpty() ? new JSONArray() : new JSONArray(cuerpo);
     }
 
-    void crearArtesano(String token, JSONObject artesano) throws IOException, JSONException {
-        enviar("POST", "/api/artesanos/", token, artesano);
+    void crear(String ruta, String token, JSONObject datos) throws IOException, JSONException {
+        enviar("POST", ruta, token, datos);
+    }
+
+    void actualizar(String ruta, String token, int id, JSONObject datos) throws IOException, JSONException {
+        enviar("PATCH", ruta + id + "/", token, datos);
+    }
+
+    void desactivar(String ruta, String token, int id) throws IOException, JSONException {
+        enviar("DELETE", ruta + id + "/", token, null);
     }
 
     private String enviar(String metodo, String ruta, String token, JSONObject datos)
-            throws IOException, JSONException {
+            throws IOException {
         HttpURLConnection conexion = (HttpURLConnection) new URL(URL_BASE + ruta).openConnection();
         try {
             conexion.setConnectTimeout(5000);

@@ -3,31 +3,30 @@ package co.raicesvivas.android;
 import android.app.Activity;
 import android.os.Bundle;
 import android.text.InputType;
+import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.Spinner;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class ActividadPrincipal extends Activity {
-    private enum Pantalla { INICIO_SESION, DIRECTORIO, FORMULARIO }
+    private enum Pantalla { INICIO_SESION, PANEL, FORMULARIO }
 
     private static final String ESTADO_TOKEN = "token";
     private static final String ESTADO_PANTALLA = "pantalla";
-
-    private static final Campo[] CAMPOS_ARTESANO = {
-            new Campo("nombre_completo", "Nombre completo"),
-            new Campo("rut_nit", "RUT/NIT"),
-            new Campo("departamento", "Departamento"),
-            new Campo("municipio", "Municipio"),
-            new Campo("comunidad", "Comunidad"),
-    };
+    private static final String ESTADO_MODULO = "modulo";
+    private static final String ESTADO_REGISTRO = "registro";
 
     private final ClienteApi api = new ClienteApi();
     private final ExecutorService hiloRed = Executors.newSingleThreadExecutor();
@@ -36,6 +35,8 @@ public final class ActividadPrincipal extends Activity {
     private LinearLayout contenedorLista;
     private String token;
     private Pantalla pantalla = Pantalla.INICIO_SESION;
+    private String claveModulo = "artesanos";
+    private JSONObject registroEditando;
     private boolean ocupado;
 
     @Override
@@ -46,18 +47,30 @@ public final class ActividadPrincipal extends Activity {
 
         if (estadoGuardado != null) {
             token = estadoGuardado.getString(ESTADO_TOKEN);
+            String moduloGuardado = estadoGuardado.getString(ESTADO_MODULO);
+            if (moduloGuardado != null) {
+                claveModulo = moduloGuardado;
+            }
             String pantallaGuardada = estadoGuardado.getString(ESTADO_PANTALLA);
             if (pantallaGuardada != null) {
                 pantalla = Pantalla.valueOf(pantallaGuardada);
+            }
+            String registroJson = estadoGuardado.getString(ESTADO_REGISTRO);
+            if (registroJson != null) {
+                try {
+                    registroEditando = new JSONObject(registroJson);
+                } catch (JSONException ignored) {
+                    registroEditando = null;
+                }
             }
         }
 
         if (token == null || pantalla == Pantalla.INICIO_SESION) {
             mostrarInicioSesion("");
         } else if (pantalla == Pantalla.FORMULARIO) {
-            mostrarFormulario();
+            mostrarFormulario(registroEditando);
         } else {
-            mostrarDirectorio("");
+            mostrarPanel("");
         }
     }
 
@@ -66,6 +79,10 @@ public final class ActividadPrincipal extends Activity {
         super.onSaveInstanceState(estadoSalida);
         estadoSalida.putString(ESTADO_TOKEN, token);
         estadoSalida.putString(ESTADO_PANTALLA, pantalla.name());
+        estadoSalida.putString(ESTADO_MODULO, claveModulo);
+        if (registroEditando != null) {
+            estadoSalida.putString(ESTADO_REGISTRO, registroEditando.toString());
+        }
     }
 
     @Override
@@ -78,7 +95,7 @@ public final class ActividadPrincipal extends Activity {
     public void onBackPressed() {
         if (ocupado) return;
         if (pantalla == Pantalla.FORMULARIO) {
-            mostrarDirectorio("");
+            mostrarPanel("");
         } else {
             super.onBackPressed();
         }
@@ -92,6 +109,7 @@ public final class ActividadPrincipal extends Activity {
 
     private void mostrarInicioSesion(String mensaje) {
         token = null;
+        registroEditando = null;
         cambiarPantalla(Pantalla.INICIO_SESION, "Iniciar sesión");
         interfaz.mostrarMensaje(mensaje);
 
@@ -111,19 +129,28 @@ public final class ActividadPrincipal extends Activity {
                 String acceso = api.iniciarSesion(nombre, clave);
                 return () -> {
                     token = acceso;
-                    mostrarDirectorio("");
+                    mostrarPanel("");
                 };
             });
         });
     }
 
-    private void mostrarDirectorio(String aviso) {
-        cambiarPantalla(Pantalla.DIRECTORIO, "Directorio de artesanos");
-        interfaz.boton("Registrar artesano", boton -> {
-            if (!ocupado) mostrarFormulario();
+    private void mostrarPanel(String aviso) {
+        registroEditando = null;
+        Modulo modulo = Modulo.porClave(claveModulo);
+        cambiarPantalla(Pantalla.PANEL, modulo.titulo);
+
+        interfaz.barraPestanas(Modulo.TODOS, claveModulo, seleccionado -> {
+            if (ocupado || seleccionado.clave.equals(claveModulo)) return;
+            claveModulo = seleccionado.clave;
+            mostrarPanel("");
         });
-        Button actualizar = interfaz.boton("Actualizar directorio", boton -> cargarDirectorio(boton, ""));
-        interfaz.boton("Cerrar sesión", boton -> {
+
+        interfaz.boton("Registrar " + modulo.singular, boton -> {
+            if (!ocupado) mostrarFormulario(null);
+        });
+        Button actualizar = interfaz.botonSecundario("Actualizar lista", boton -> cargarLista(boton, ""));
+        interfaz.botonSecundario("Cerrar sesión", boton -> {
             if (!ocupado) mostrarInicioSesion("");
         });
 
@@ -131,70 +158,161 @@ public final class ActividadPrincipal extends Activity {
         contenedorLista.setOrientation(LinearLayout.VERTICAL);
         interfaz.agregarA(interfaz.contenido, contenedorLista, 0);
 
-        cargarDirectorio(actualizar, aviso);
+        cargarLista(actualizar, aviso);
     }
 
-    private void cargarDirectorio(Button boton, String aviso) {
+    private void cargarLista(Button boton, String aviso) {
         String acceso = token;
+        Modulo modulo = Modulo.porClave(claveModulo);
         ejecutar(boton, () -> {
-            JSONArray artesanos = api.listarArtesanos(acceso);
-            return () -> mostrarArtesanos(artesanos, aviso);
+            JSONArray registros = api.listar(modulo.ruta, acceso);
+            return () -> mostrarRegistros(modulo, registros, aviso);
         });
     }
 
-    private void mostrarArtesanos(JSONArray artesanos, String aviso) {
+    private void mostrarRegistros(Modulo modulo, JSONArray registros, String aviso) {
         contenedorLista.removeAllViews();
-        interfaz.mostrarMensaje(artesanos.length() == 0 && aviso.isEmpty() ? "Aún no hay artesanos registrados." : aviso);
-        for (int i = 0; i < artesanos.length(); i++) {
-            JSONObject fila = artesanos.optJSONObject(i);
+        interfaz.mostrarMensaje(registros.length() == 0 && aviso.isEmpty() ? modulo.vacio : aviso);
+        for (int i = 0; i < registros.length(); i++) {
+            JSONObject fila = registros.optJSONObject(i);
             if (fila == null) continue;
-            String detalle = fila.optString("municipio") + ", " + fila.optString("departamento")
-                    + "\n" + fila.optString("comunidad")
-                    + "\n" + fila.optString("rut_nit");
-            interfaz.agregarA(contenedorLista, interfaz.tarjeta(fila.optString("nombre_completo"), detalle), 10);
+            String titulo = modulo.tituloTarjeta.aplicar(fila);
+            String cuerpo = modulo.detalleTarjeta.aplicar(fila);
+            String estado = modulo.estadoTarjeta == null ? null : modulo.estadoTarjeta.aplicar(fila);
+            LinearLayout tarjeta = interfaz.tarjetaRegistro(
+                    titulo, cuerpo, estado,
+                    () -> {
+                        if (!ocupado) mostrarFormulario(fila);
+                    },
+                    () -> confirmarDesactivacion(modulo, fila.optInt("id"), titulo)
+            );
+            interfaz.agregarA(contenedorLista, tarjeta, 10);
         }
     }
 
-    private void mostrarFormulario() {
-        cambiarPantalla(Pantalla.FORMULARIO, "Registrar artesano");
+    private void confirmarDesactivacion(Modulo modulo, int id, String titulo) {
+        if (ocupado) return;
+        interfaz.confirmar(
+                "Desactivar " + modulo.singular,
+                "¿Deseas desactivar '" + titulo + "'? El registro se ocultará conservando el historial en PostgreSQL.",
+                () -> {
+                    String acceso = token;
+                    ejecutar(null, () -> {
+                        api.desactivar(modulo.ruta, acceso, id);
+                        return () -> mostrarPanel("Registro desactivado.");
+                    });
+                }
+        );
+    }
 
-        EditText[] entradas = new EditText[CAMPOS_ARTESANO.length];
-        for (int i = 0; i < CAMPOS_ARTESANO.length; i++) {
-            entradas[i] = interfaz.campoTexto(CAMPOS_ARTESANO[i].etiqueta, InputType.TYPE_CLASS_TEXT);
+    private void mostrarFormulario(JSONObject registro) {
+        registroEditando = registro;
+        boolean esEdicion = registro != null;
+        Modulo modulo = Modulo.porClave(claveModulo);
+        String titulo = (esEdicion ? "Editar " : "Registrar ") + modulo.singular;
+        cambiarPantalla(Pantalla.FORMULARIO, titulo);
+
+        List<ControlCampo> controles = new ArrayList<>();
+        for (Modulo.Campo campo : modulo.campos) {
+            if (esEdicion && campo.soloCrear) continue;
+            View vista = crearControl(campo, registro);
+            controles.add(new ControlCampo(campo, vista));
         }
 
-        interfaz.boton("Guardar artesano", boton -> guardarArtesano(boton, entradas));
-        interfaz.boton("Volver al directorio", boton -> {
-            if (!ocupado) mostrarDirectorio("");
+        interfaz.boton(esEdicion ? "Guardar cambios" : "Guardar " + modulo.singular,
+                boton -> guardarRegistro(boton, modulo, controles, registro));
+        interfaz.botonSecundario("Volver a " + modulo.pestana, boton -> {
+            if (!ocupado) mostrarPanel("");
         });
     }
 
-    private void guardarArtesano(Button boton, EditText[] entradas) {
-        JSONObject datos = new JSONObject();
-        for (int i = 0; i < CAMPOS_ARTESANO.length; i++) {
-            String valor = Interfaz.textoDe(entradas[i]);
-            if (valor.isEmpty()) {
-                entradas[i].setError("Campo obligatorio");
-                entradas[i].requestFocus();
-                return;
-            }
-            try {
-                datos.put(CAMPOS_ARTESANO[i].clave, valor);
-            } catch (JSONException ignored) {
-                return;
-            }
+    private View crearControl(Modulo.Campo campo, JSONObject registro) {
+        boolean esEdicion = registro != null;
+        if (campo.tipo == Modulo.TipoCampo.CASILLA) {
+            boolean marcado = esEdicion
+                    ? registro.optBoolean(campo.clave, false)
+                    : "true".equals(campo.valorInicial);
+            return interfaz.casilla(campo.etiqueta, marcado);
         }
+        if (campo.tipo == Modulo.TipoCampo.SELECTOR) {
+            Spinner spinner = interfaz.selector(campo.etiqueta, campo.opciones);
+            String actual = esEdicion ? registro.optString(campo.clave, campo.valorInicial) : campo.valorInicial;
+            for (int i = 0; i < campo.opciones.length; i++) {
+                if (campo.opciones[i].valor.equals(actual)) {
+                    spinner.setSelection(i);
+                    break;
+                }
+            }
+            return spinner;
+        }
+        int tipoEntrada = InputType.TYPE_CLASS_TEXT;
+        if (campo.tipo == Modulo.TipoCampo.AREA) {
+            tipoEntrada = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        } else if (campo.tipo == Modulo.TipoCampo.ENTERO) {
+            tipoEntrada = InputType.TYPE_CLASS_NUMBER;
+        } else if (campo.tipo == Modulo.TipoCampo.DECIMAL) {
+            tipoEntrada = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL;
+        }
+        EditText entrada = interfaz.campoTexto(campo.etiqueta, tipoEntrada);
+        String inicial = esEdicion ? registro.optString(campo.clave, "") : campo.valorInicial;
+        if (inicial != null && !inicial.isEmpty() && !"null".equals(inicial)) {
+            entrada.setText(inicial);
+        }
+        return entrada;
+    }
+
+    private void guardarRegistro(Button boton, Modulo modulo, List<ControlCampo> controles, JSONObject registro) {
+        boolean esEdicion = registro != null;
+        JSONObject datos = new JSONObject();
+        try {
+            for (ControlCampo item : controles) {
+                Modulo.Campo c = item.campo;
+                if (c.tipo == Modulo.TipoCampo.CASILLA) {
+                    datos.put(c.clave, ((CheckBox) item.vista).isChecked());
+                } else if (c.tipo == Modulo.TipoCampo.SELECTOR) {
+                    int pos = ((Spinner) item.vista).getSelectedItemPosition();
+                    datos.put(c.clave, c.opciones[pos].valor);
+                } else {
+                    EditText entrada = (EditText) item.vista;
+                    String valor = Interfaz.textoDe(entrada);
+                    if (c.obligatorio && valor.isEmpty()) {
+                        entrada.setError("Campo obligatorio");
+                        entrada.requestFocus();
+                        return;
+                    }
+                    if (!valor.isEmpty() || esEdicion) {
+                        if (c.tipo == Modulo.TipoCampo.ENTERO && !valor.isEmpty()) {
+                            datos.put(c.clave, Integer.parseInt(valor));
+                        } else {
+                            datos.put(c.clave, valor);
+                        }
+                    }
+                }
+            }
+            modulo.prepararCarga(datos, esEdicion);
+        } catch (NumberFormatException error) {
+            interfaz.mostrarMensaje("Revisa que los campos numéricos tengan un número válido.");
+            return;
+        } catch (JSONException error) {
+            interfaz.mostrarMensaje("No se pudo construir la petición.");
+            return;
+        }
+
         String acceso = token;
         ejecutar(boton, () -> {
-            api.crearArtesano(acceso, datos);
-            return () -> mostrarDirectorio("Artesano guardado.");
+            if (esEdicion) {
+                api.actualizar(modulo.ruta, acceso, registro.getInt("id"), datos);
+                return () -> mostrarPanel("Cambios guardados.");
+            }
+            api.crear(modulo.ruta, acceso, datos);
+            return () -> mostrarPanel("Registro guardado.");
         });
     }
 
     private void ejecutar(Button boton, TareaApi tarea) {
         if (ocupado) return;
         ocupado = true;
-        boton.setEnabled(false);
+        if (boton != null) boton.setEnabled(false);
         interfaz.mostrarMensaje("Conectando con Raíces Vivas…");
         hiloRed.execute(() -> {
             Runnable resultado;
@@ -217,19 +335,19 @@ public final class ActividadPrincipal extends Activity {
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 ocupado = false;
-                boton.setEnabled(true);
+                if (boton != null) boton.setEnabled(true);
                 actualizacion.run();
             });
         });
     }
 
-    private static final class Campo {
-        final String clave;
-        final String etiqueta;
+    private static final class ControlCampo {
+        final Modulo.Campo campo;
+        final View vista;
 
-        Campo(String clave, String etiqueta) {
-            this.clave = clave;
-            this.etiqueta = etiqueta;
+        ControlCampo(Modulo.Campo campo, View vista) {
+            this.campo = campo;
+            this.vista = vista;
         }
     }
 
